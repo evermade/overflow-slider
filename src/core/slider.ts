@@ -286,8 +286,12 @@ export default function Slider( container: HTMLElement, options : SliderOptionAr
 		const slideRect = slide.getBoundingClientRect();
 		const sliderRect = slider.container.getBoundingClientRect();
 		const containerWidth = slider.container.offsetWidth;
-		const scrollLeft = slider.container.scrollLeft;
-		const slideStart = slideRect.left - sliderRect.left + scrollLeft;
+		// Measure from the inline start, then convert to native scrollLeft once.
+		const scrollLeft = slider.getScrollLeft();
+		const startOffset = slider.options.rtl
+			? sliderRect.right - slideRect.right
+			: slideRect.left - sliderRect.left;
+		const slideStart = startOffset + scrollLeft;
 		const slideEnd = slideStart + slideRect.width;
 		// FullWidthPlugin adds inline margin (only) to the first/last slide, which
 		// reserves space at the start/end of the container. That margin has to be
@@ -317,10 +321,10 @@ export default function Slider( container: HTMLElement, options : SliderOptionAr
 			scrollTarget = Math.min( scrollTarget, maxScrollLeft );
 		}
 		if (scrollTarget !== null) {
-			setTimeout((scrollTarget) => {
+			setTimeout((scrollTarget: number) => {
 				slider.emit('programmaticScrollStart');
 				slider.container.scrollTo({ left: scrollTarget, behavior: behavior });
-			}, 50, scrollTarget);
+			}, 50, slider.options.rtl ? -scrollTarget : scrollTarget);
 		}
 	};
 
@@ -409,29 +413,14 @@ export default function Slider( container: HTMLElement, options : SliderOptionAr
 		let scrolledPastLastSlide = false;
 
 		if (slider.options.rtl) {
-			const scrolledDistance = slider.getInclusiveScrollWidth() - scrollLeft - slider.getInclusiveClientWidth();
-			const slidePositions = [];
-			for (let i = slides.length - 1; i >= 0; i--) {
-				const slideRect = slides[i].getBoundingClientRect();
-				const slideEnd = Math.abs(slideRect.left) - Math.abs(sliderRect.left) + scrolledDistance;
-				slidePositions.push({
-					slide: slides[i],
-					slideEnd: slideEnd,
-				});
-			}
-			let closestSlide = null;
-			let closestDistance = null;
-			for (let i = 0; i < slidePositions.length; i++) {
-				const distance = Math.abs(slidePositions[i].slideEnd - scrolledDistance);
-				if (closestDistance === null || distance < closestDistance) {
+			// In RTL the first visible slide is aligned with the right edge.
+			let closestDistance = Infinity;
+			for (let i = 0; i < slides.length; i++) {
+				const distance = Math.abs(sliderRect.right - slides[i].getBoundingClientRect().right);
+				if (distance < closestDistance) {
 					closestDistance = distance;
-					closestSlide = slidePositions[i].slide;
+					activeSlideIdx = i;
 				}
-			}
-			if (closestSlide) {
-				activeSlideIdx = slides.indexOf(closestSlide);
-			} else {
-				activeSlideIdx = slides.length - 1;
 			}
 		} else {
 			// When scrolled (at or near) the maximum, always report the last slide as active.
