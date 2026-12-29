@@ -1,5 +1,12 @@
 # Changelog
 
+### Unreleased
+
+* Fix: RTL autoplay/`moveToSlide()` not advancing from the first slide (#5)
+* Fix: in RTL `activeSlideIdx` not resolving to the last slide at max scroll, and `canMoveToSlide()` using LTR coordinates (caused a stalled autoplay tick at the end)
+* Fix: in RTL `snapToClosestSlide()` (DragScrollingPlugin's `emulateScrollSnap`) jumping several slides after a short drag
+* Fix: in RTL `moveToDirection()` (arrows/autoplay `view`) jumping back to the start when moving next at the end
+
 ### 4.2.5
 
 * Fix: add aria-disabled to buttons to indicate if there is content to scroll to

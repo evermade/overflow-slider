@@ -288,10 +288,7 @@ export default function Slider( container: HTMLElement, options : SliderOptionAr
 		const containerWidth = slider.container.offsetWidth;
 		// Measure from the inline start, then convert to native scrollLeft once.
 		const scrollLeft = slider.getScrollLeft();
-		const startOffset = slider.options.rtl
-			? sliderRect.right - slideRect.right
-			: slideRect.left - sliderRect.left;
-		const slideStart = startOffset + scrollLeft;
+		const slideStart = getInlineStart( slideRect, sliderRect ) + scrollLeft;
 		const slideEnd = slideStart + slideRect.width;
 		// FullWidthPlugin adds inline margin (only) to the first/last slide, which
 		// reserves space at the start/end of the container. That margin has to be
@@ -412,7 +409,15 @@ export default function Slider( container: HTMLElement, options : SliderOptionAr
 		let activeSlideIdx = 0;
 		let scrolledPastLastSlide = false;
 
-		if (slider.options.rtl) {
+		// When scrolled (at or near) the maximum, always report the last slide as active.
+		// FullWidthPlugin's trailing margin can compress the remaining scrollable distance
+		// near the end enough that the second-to-last slide's start position also satisfies
+		// the loop's condition below, causing it to win (loop breaks on first match) even
+		// though the container is fully scrolled to the last slide.
+		const maxScrollLeft = Math.max( 0, slider.getInclusiveScrollWidth() - slider.container.offsetWidth );
+		if ( slides.length > 0 && Math.floor( scrollLeft ) >= Math.floor( maxScrollLeft ) - 1 ) {
+			activeSlideIdx = slides.length - 1;
+		} else if (slider.options.rtl) {
 			// In RTL the first visible slide is aligned with the right edge.
 			let closestDistance = Infinity;
 			for (let i = 0; i < slides.length; i++) {
@@ -423,26 +428,15 @@ export default function Slider( container: HTMLElement, options : SliderOptionAr
 				}
 			}
 		} else {
-			// When scrolled (at or near) the maximum, always report the last slide as active.
-			// FullWidthPlugin's trailing margin can compress the remaining scrollable distance
-			// near the end enough that the second-to-last slide's start position also satisfies
-			// the loop's condition below, causing it to win (loop breaks on first match) even
-			// though the container is fully scrolled to the last slide.
-			const maxScrollLeft = Math.max( 0, slider.getInclusiveScrollWidth() - slider.container.offsetWidth );
-			if ( slides.length > 0 && Math.floor( scrollLeft ) >= Math.floor( maxScrollLeft ) - 1 ) {
-				activeSlideIdx = slides.length - 1;
-				scrolledPastLastSlide = false;
-			} else {
-				for (let i = 0; i < slides.length; i++) {
-					const slideRect = slides[i].getBoundingClientRect();
-					const slideStart = slideRect.left - sliderRect.left + scrollLeft + getGapSize();
-							if (Math.floor(slideStart) >= Math.floor(scrollLeft)) {
-									activeSlideIdx = i;
-									break;
-							}
-					if ( i === slides.length - 1 ) {
-						scrolledPastLastSlide = true;
-					}
+			for (let i = 0; i < slides.length; i++) {
+				const slideRect = slides[i].getBoundingClientRect();
+				const slideStart = slideRect.left - sliderRect.left + scrollLeft + getGapSize();
+				if (Math.floor(slideStart) >= Math.floor(scrollLeft)) {
+					activeSlideIdx = i;
+					break;
+				}
+				if ( i === slides.length - 1 ) {
+					scrolledPastLastSlide = true;
 				}
 			}
 		}
@@ -488,18 +482,10 @@ export default function Slider( container: HTMLElement, options : SliderOptionAr
 				return false; // skip the slide we are checking
 			}
 			const sRect = s.getBoundingClientRect();
-			const sStart = sRect.left - sliderRect.left + scrollLeft;
+			const sStart = getInlineStart(sRect, sliderRect) + scrollLeft;
 			const sEnd = sStart + sRect.width;
-			if (slider.options.rtl) {
-				if ( scrollLeft === 0 && slider.details.hasOverflow ) {
-					return true;
-				}
-				return (direction === 'forwards' && i > slider.activeSlideIdx && Math.floor(sStart) < Math.floor(scrollLeft)) ||
-					(direction === 'backwards' && i < slider.activeSlideIdx && Math.floor(sEnd) > Math.floor(scrollLeft + containerWidth));
-			} else {
-				return (direction === 'forwards' && i > slider.activeSlideIdx && Math.floor(sEnd) > Math.floor(scrollLeft + containerWidth)) ||
-					(direction === 'backwards' && i < slider.activeSlideIdx && Math.floor(sStart) < Math.floor(scrollLeft));
-			}
+			return (direction === 'forwards' && i > slider.activeSlideIdx && Math.floor(sEnd) > Math.floor(scrollLeft + containerWidth)) ||
+				(direction === 'backwards' && i < slider.activeSlideIdx && Math.floor(sStart) < Math.floor(scrollLeft));
 		});
 		return hasUpcomingContent;
 	}
@@ -543,6 +529,11 @@ export default function Slider( container: HTMLElement, options : SliderOptionAr
 		slider.container.scrollLeft = slider.options.rtl ? -value : value;
 	};
 
+	// Distance from the inline start edge of the container to the start of a rect, ignoring scroll.
+	function getInlineStart( rect: DOMRect, sliderRect: DOMRect ) : number {
+		return slider.options.rtl ? sliderRect.right - rect.right : rect.left - sliderRect.left;
+	};
+
 	function getGapSize() : number {
 		let gapSize = 0;
 		if (slider.slides.length > 1) {
@@ -564,12 +555,13 @@ export default function Slider( container: HTMLElement, options : SliderOptionAr
 
 	function moveToDirection(direction = "prev") {
 		const scrollStrategy = slider.options.scrollStrategy;
-		const scrollLeft = slider.container.scrollLeft;
+		// Work in logical (inline-start based) positions; converted to native scrollLeft at the end.
+		const scrollLeft = getScrollLeft();
 		const sliderRect = slider.container.getBoundingClientRect();
 		const containerWidth = slider.container.offsetWidth;
 		let targetScrollPosition = scrollLeft;
 
-		const realDirection = slider.options.rtl ? (direction === 'prev' ? 'next' : 'prev') : direction;
+		const realDirection = direction;
 
 		if (realDirection === 'prev') {
 			targetScrollPosition = Math.max(0, scrollLeft - slider.container.offsetWidth);
@@ -590,7 +582,7 @@ export default function Slider( container: HTMLElement, options : SliderOptionAr
 				let partialSlideFound = false;
 				for (let slide of slider.slides) {
 					const slideRect = slide.getBoundingClientRect();
-					const slideStart = slideRect.left - sliderRect.left + scrollLeft;
+					const slideStart = getInlineStart( slideRect, sliderRect ) + scrollLeft;
 					const slideEnd = slideStart + slideRect.width;
 					if ( Math.floor( slideStart ) < Math.floor( targetScrollPosition ) && Math.floor( slideEnd ) > Math.floor( targetScrollPosition ) ) {
 						fullSlideTargetScrollPosition = slideStart;
@@ -616,7 +608,7 @@ export default function Slider( container: HTMLElement, options : SliderOptionAr
 				let partialSlideFound = false;
 				for (let slide of slider.slides) {
 					const slideRect = slide.getBoundingClientRect();
-					const slideStart = slideRect.left - sliderRect.left + scrollLeft;
+					const slideStart = getInlineStart( slideRect, sliderRect ) + scrollLeft;
 					const slideEnd = slideStart + slideRect.width;
 					if ( Math.floor( slideStart ) < Math.floor( scrollLeft ) && Math.floor( slideEnd ) > Math.floor( scrollLeft ) ) {
 						fullSlideTargetScrollPosition = slideEnd - containerWidth;
@@ -641,7 +633,7 @@ export default function Slider( container: HTMLElement, options : SliderOptionAr
 
 		slider.emit('programmaticScrollStart');
 		slider.container.style.scrollBehavior = slider.options.scrollBehavior;
-		slider.container.scrollLeft = targetScrollPosition;
+		slider.setScrollLeft( targetScrollPosition );
 		setTimeout(() => slider.container.style.scrollBehavior = '', 50);
 	};
 
@@ -675,8 +667,8 @@ export default function Slider( container: HTMLElement, options : SliderOptionAr
 			const { width } = slide.getBoundingClientRect();
 			const slideRect = slide.getBoundingClientRect();
 
-			// position relative to container's left edge
-			const relativeStart = (slideRect.left - containerRect.left) + scrollPos;
+			// position relative to container's inline start edge
+			const relativeStart = getInlineStart( slideRect, containerRect ) + scrollPos;
 			// Adjust trigger point to align with target area start instead of container edge
 			const alignmentPoint = relativeStart - targetAreaOffset;
 			const triggerPoint = Math.min(
