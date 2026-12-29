@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 4.2.6
 
 * Fix: RTL autoplay/`moveToSlide()` not advancing from the first slide (#5)
 * Fix: in RTL `activeSlideIdx` not resolving to the last slide at max scroll, and `canMoveToSlide()` using LTR coordinates (caused a stalled autoplay tick at the end)
